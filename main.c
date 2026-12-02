@@ -1,8 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #define MAX 100
 #define MESES 12
 #define CATEGORIAS 5
+#define MAX_OPERACOES 10
+#define CODIGO_OP_SAQUE 1
 
 typedef struct {
     int id;
@@ -15,6 +18,36 @@ typedef struct {
     Conta item[MAX];
     int prim, ult, tam;
 } Lista_est;
+
+typedef struct {
+    int codigo;
+    char descricao[40];
+    float tarifa;
+    int ativo;
+} Operacao_tarifa;
+
+typedef struct {
+    Operacao_tarifa itens[MAX_OPERACOES];
+    int total;
+} Tabela_tarifas;
+
+typedef struct {
+    int codigo_boleto;
+    int id_conta;
+    char cedente[40];
+    float valor;
+} Boleto;
+
+typedef struct No_boleto {
+    Boleto dado;
+    struct No_boleto *prox;
+} No_boleto;
+
+typedef struct {
+    No_boleto *inicio;
+    No_boleto *fim;
+    int tam;
+} Fila_boletos;
 
 void Limpar_buffer() {
     int c;
@@ -256,27 +289,252 @@ void Depositar_conta(Lista_est *L, int id, float valor) {
     }
 }
 
-void Sacar_conta(Lista_est *L, int id, float valor) {
-    int pos;
-    if (valor <= 0) {
-        printf("\nVALOR INVALIDO PARA SAQUE\n");
-    } else {
-        pos = Buscar_posicao_conta(*L, id);
-        if (pos == -1) {
-            printf("\nCONTA COM ID %d NAO ENCONTRADA - SAQUE\n", id);
-        } else {
-            if (valor > L->item[pos].saldo) {
-                printf("\nSALDO INSUFICIENTE - SALDO ATUAL: R$ %.2f\n", L->item[pos].saldo);
-            } else {
-                L->item[pos].saldo = L->item[pos].saldo - valor;
-                printf("\nSAQUE REALIZADO COM SUCESSO\n");
-                Exibir_conta(L->item[pos]);
-            }
-        }
+void Registrar_operacao_tabela(Tabela_tarifas *T, int codigo, const char *descricao, float tarifa) {
+    if (codigo < 0 || codigo >= MAX_OPERACOES || tarifa < 0.0f) {
+        return;
     }
+    if (!T->itens[codigo].ativo) {
+        T->total++;
+    }
+    T->itens[codigo].codigo = codigo;
+    snprintf(T->itens[codigo].descricao, sizeof(T->itens[codigo].descricao), "%s", descricao);
+    T->itens[codigo].tarifa = tarifa;
+    T->itens[codigo].ativo = 1;
 }
 
-void Menu_deposito_saque(Lista_est *L) {
+void Inicializar_tabela_tarifas(Tabela_tarifas *T) {
+    int i;
+    T->total = 0;
+    for (i = 0; i < MAX_OPERACOES; i++) {
+        T->itens[i].codigo = i;
+        T->itens[i].descricao[0] = '\0';
+        T->itens[i].tarifa = 0.0f;
+        T->itens[i].ativo = 0;
+    }
+
+    Registrar_operacao_tabela(T, 1, "Saque em Terminal", 2.50f);
+    Registrar_operacao_tabela(T, 2, "Emissao de Extrato", 1.50f);
+    Registrar_operacao_tabela(T, 3, "Emissao de Cheque", 8.00f);
+    Registrar_operacao_tabela(T, 4, "Transferencia / TED", 10.00f);
+    Registrar_operacao_tabela(T, 5, "Pagamento de Boleto", 0.00f);
+}
+
+/* Busca direta em O(1): o codigo numerico indexa diretamente o vetor. */
+int Buscar_tarifa_direta(Tabela_tarifas T, int codigo, Operacao_tarifa *op) {
+    if (codigo < 0 || codigo >= MAX_OPERACOES) {
+        return 0;
+    }
+    if (!T.itens[codigo].ativo) {
+        return 0;
+    }
+    if (op != NULL) {
+        *op = T.itens[codigo];
+    }
+    return 1;
+}
+
+void Exibir_operacao_tarifa(Operacao_tarifa op) {
+    printf("  [%d] %-32s | Tarifa: R$ %.2f\n", op.codigo, op.descricao, op.tarifa);
+}
+
+void Exibir_tabela_tarifas(Tabela_tarifas T) {
+    int i;
+    if (T.total == 0) {
+        printf("\nNENHUMA OPERACAO CADASTRADA NA TABELA DE TARIFAS\n");
+        return;
+    }
+    printf("\n===== TABELA DE TARIFAS E CODIGOS DE OPERACAO (%d) =====\n", T.total);
+    for (i = 0; i < MAX_OPERACOES; i++) {
+        if (T.itens[i].ativo) {
+            Exibir_operacao_tarifa(T.itens[i]);
+        }
+    }
+    printf("=========================================================\n");
+}
+
+void Cadastrar_ou_atualizar_tarifa(Tabela_tarifas *T) {
+    int codigo;
+    float tarifa;
+    char descricao[40];
+    Operacao_tarifa atual;
+
+    printf("\nEntre com o codigo da operacao (0 a %d): ", MAX_OPERACOES - 1);
+    if (scanf("%d", &codigo) != 1) {
+        Limpar_buffer();
+        printf("\nCODIGO INVALIDO\n");
+        return;
+    }
+    Limpar_buffer();
+
+    if (codigo < 0 || codigo >= MAX_OPERACOES) {
+        printf("\nCODIGO FORA DA FAIXA PERMITIDA (0 a %d)\n", MAX_OPERACOES - 1);
+        return;
+    }
+
+    if (Buscar_tarifa_direta(*T, codigo, &atual)) {
+        printf("\nOperacao atual:\n");
+        Exibir_operacao_tarifa(atual);
+        snprintf(descricao, sizeof(descricao), "%s", atual.descricao);
+    } else {
+        printf("Entre com a descricao da nova operacao: ");
+        fgets(descricao, sizeof(descricao), stdin);
+        Remover_quebra_linha(descricao);
+    }
+
+    printf("Entre com o valor da tarifa (R$): ");
+    if (scanf("%f", &tarifa) != 1 || tarifa < 0.0f) {
+        Limpar_buffer();
+        printf("\nVALOR DE TARIFA INVALIDO\n");
+        return;
+    }
+    Limpar_buffer();
+
+    Registrar_operacao_tabela(T, codigo, descricao, tarifa);
+    printf("\nTABELA DE TARIFAS ATUALIZADA COM SUCESSO:\n");
+    Exibir_operacao_tarifa(T->itens[codigo]);
+}
+
+void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, int id_conta, int codigo) {
+    Operacao_tarifa op;
+    int pos;
+
+    if (!Buscar_tarifa_direta(T, codigo, &op)) {
+        printf("\nOPERACAO COM CODIGO %d NAO ENCONTRADA NA TABELA\n", codigo);
+        return;
+    }
+
+    pos = Buscar_posicao_conta(*L, id_conta);
+    if (pos == -1) {
+        printf("\nCONTA COM ID %d NAO ENCONTRADA - COBRANCA DE TARIFA\n", id_conta);
+        return;
+    }
+
+    if (op.tarifa > L->item[pos].saldo) {
+        printf("\nSALDO INSUFICIENTE PARA COBRAR TARIFA (R$ %.2f) - SALDO ATUAL: R$ %.2f\n",
+               op.tarifa, L->item[pos].saldo);
+        return;
+    }
+
+    L->item[pos].saldo -= op.tarifa;
+    printf("\nTARIFA APLICADA COM SUCESSO\n");
+    Exibir_operacao_tarifa(op);
+    Exibir_conta(L->item[pos]);
+}
+
+void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L) {
+    int op, codigo, id_conta;
+    Operacao_tarifa encontrada;
+
+    do {
+        printf("+==========================================================+\n");
+        printf("|         9. TABELA DE TARIFAS E CODIGOS [VETOR O(1)]      |\n");
+        printf("+==========================================================+\n");
+        printf("|  [1] Consultar tarifa por codigo (Busca direta O(1))     |\n");
+        printf("|  [2] Listar todas as operacoes e tarifas                 |\n");
+        printf("|  [3] Cadastrar ou atualizar tarifa por codigo            |\n");
+        printf("|  [4] Aplicar cobranca de tarifa em uma conta             |\n");
+        printf("+----------------------------------------------------------+\n");
+        printf("|  [0] Voltar ao menu principal                            |\n");
+        printf("+==========================================================+\n");
+        printf("Opcao: ");
+        if (scanf("%d", &op) != 1) {
+            op = -1;
+        }
+        Limpar_buffer();
+
+        switch (op) {
+            case 1:
+                printf("\nEntre com o codigo da operacao (0 a %d): ", MAX_OPERACOES - 1);
+                if (scanf("%d", &codigo) != 1) {
+                    Limpar_buffer();
+                    printf("\nCODIGO INVALIDO\n");
+                } else {
+                    Limpar_buffer();
+                    if (Buscar_tarifa_direta(*T, codigo, &encontrada)) {
+                        printf("\nOPERACAO ENCONTRADA EM O(1):\n");
+                        Exibir_operacao_tarifa(encontrada);
+                    } else {
+                        printf("\nCODIGO %d NAO CADASTRADO NA TABELA\n", codigo);
+                    }
+                }
+                Pausar_tela();
+                break;
+            case 2:
+                Exibir_tabela_tarifas(*T);
+                Pausar_tela();
+                break;
+            case 3:
+                Cadastrar_ou_atualizar_tarifa(T);
+                Pausar_tela();
+                break;
+            case 4:
+                printf("\nEntre com o ID da conta: ");
+                if (scanf("%d", &id_conta) != 1) {
+                    Limpar_buffer();
+                    printf("\nID INVALIDO\n");
+                    Pausar_tela();
+                    break;
+                }
+                Limpar_buffer();
+                printf("Entre com o codigo da operacao (0 a %d): ", MAX_OPERACOES - 1);
+                if (scanf("%d", &codigo) != 1) {
+                    Limpar_buffer();
+                    printf("\nCODIGO INVALIDO\n");
+                } else {
+                    Limpar_buffer();
+                    Cobrar_tarifa_conta(*T, L, id_conta, codigo);
+                }
+                Pausar_tela();
+                break;
+            case 0:
+                Espacar_tela();
+                break;
+            default:
+                printf("\nENTRE COM A OPCAO CORRETA\n");
+                Pausar_tela();
+                break;
+        }
+    } while (op != 0);
+}
+
+void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
+    int pos;
+    Operacao_tarifa op_saque;
+    float tarifa = 0.0f;
+    float total_debito;
+
+    if (valor <= 0) {
+        printf("\nVALOR INVALIDO PARA SAQUE\n");
+        return;
+    }
+
+    pos = Buscar_posicao_conta(*L, id);
+    if (pos == -1) {
+        printf("\nCONTA COM ID %d NAO ENCONTRADA - SAQUE\n", id);
+        return;
+    }
+
+    if (Buscar_tarifa_direta(T, CODIGO_OP_SAQUE, &op_saque)) {
+        tarifa = op_saque.tarifa;
+    }
+    total_debito = valor + tarifa;
+
+    if (total_debito > L->item[pos].saldo) {
+        printf("\nSALDO INSUFICIENTE - SAQUE R$ %.2f + TARIFA R$ %.2f = R$ %.2f\n",
+               valor, tarifa, total_debito);
+        printf("SALDO ATUAL: R$ %.2f\n", L->item[pos].saldo);
+        return;
+    }
+
+    L->item[pos].saldo = L->item[pos].saldo - total_debito;
+    printf("\nSAQUE REALIZADO COM SUCESSO\n");
+    printf("Valor sacado   : R$ %.2f\n", valor);
+    printf("Tarifa (Cod %d) : R$ %.2f\n", CODIGO_OP_SAQUE, tarifa);
+    printf("Total debitado : R$ %.2f\n", total_debito);
+    Exibir_conta(L->item[pos]);
+}
+
+void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
     int op, id;
     float valor;
 
@@ -314,7 +572,7 @@ void Menu_deposito_saque(Lista_est *L) {
                 printf("Entre com o valor do saque: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Sacar_conta(L, id, valor);
+                Sacar_conta(L, T, id, valor);
                 Pausar_tela();
                 break;
             case 3:
@@ -359,12 +617,218 @@ void Menu_desfazer_operacao() {
     Pausar_tela();
 }
 
-void Menu_fila_atendimento() {
-    printf("\n+==========================================================+\n");
-    printf("|      6. FILA DE ATENDIMENTO / PIX AGENDADO [FILA]        |\n");
-    printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
-    Pausar_tela();
+void Criar_fila_vazia(Fila_boletos *F) {
+    F->inicio = NULL;
+    F->fim = NULL;
+    F->tam = 0;
+}
+
+int Verifica_fila_vazia(Fila_boletos F) {
+    return (F.inicio == NULL);
+}
+
+int Enfileirar_boleto(Fila_boletos *F, Boleto B) {
+    No_boleto *novo = (No_boleto *)malloc(sizeof(No_boleto));
+    if (novo == NULL) {
+        printf("\nERRO DE ALOCACAO DE MEMORIA - ENFILEIRAR BOLETO\n");
+        return 0;
+    }
+    novo->dado = B;
+    novo->prox = NULL;
+
+    if (Verifica_fila_vazia(*F)) {
+        F->inicio = novo;
+    } else {
+        F->fim->prox = novo;
+    }
+    F->fim = novo;
+    F->tam++;
+    return 1;
+}
+
+int Desenfileirar_boleto(Fila_boletos *F, Boleto *B) {
+    No_boleto *removido;
+    if (Verifica_fila_vazia(*F)) {
+        return 0;
+    }
+    removido = F->inicio;
+    if (B != NULL) {
+        *B = removido->dado;
+    }
+    F->inicio = removido->prox;
+    if (F->inicio == NULL) {
+        F->fim = NULL;
+    }
+    free(removido);
+    F->tam--;
+    return 1;
+}
+
+void Liberar_fila_boletos(Fila_boletos *F) {
+    while (!Verifica_fila_vazia(*F)) {
+        Desenfileirar_boleto(F, NULL);
+    }
+}
+
+int Ler_boleto(Boleto *B) {
+    printf("\nCADASTRO DE TITULO / BOLETO NA FILA\n");
+    printf("Entre com o codigo do boleto: ");
+    if (scanf("%d", &B->codigo_boleto) != 1) {
+        Limpar_buffer();
+        printf("\nCODIGO DO BOLETO INVALIDO\n");
+        return 0;
+    }
+    Limpar_buffer();
+
+    printf("Entre com o ID da conta pagadora: ");
+    if (scanf("%d", &B->id_conta) != 1) {
+        Limpar_buffer();
+        printf("\nID DA CONTA INVALIDO\n");
+        return 0;
+    }
+    Limpar_buffer();
+
+    printf("Entre com o nome do cedente/beneficiario: ");
+    fgets(B->cedente, sizeof(B->cedente), stdin);
+    Remover_quebra_linha(B->cedente);
+
+    printf("Entre com o valor do boleto (R$): ");
+    if (scanf("%f", &B->valor) != 1 || B->valor <= 0.0f) {
+        Limpar_buffer();
+        printf("\nVALOR DO BOLETO INVALIDO\n");
+        return 0;
+    }
+    Limpar_buffer();
+
+    return 1;
+}
+
+void Exibir_boleto(Boleto B, int ordem) {
+    printf("  [%d] Boleto #%d | Conta Pagadora: %d | Cedente: %-20s | R$ %.2f\n",
+           ordem, B.codigo_boleto, B.id_conta, B.cedente, B.valor);
+}
+
+void Exibir_fila_boletos(Fila_boletos F) {
+    No_boleto *atual;
+    int ordem = 1;
+
+    if (Verifica_fila_vazia(F)) {
+        printf("\nA FILA DE COMPENSACAO NOTURNA ESTA VAZIA\n");
+        return;
+    }
+
+    printf("\n==== FILA DE TITULOS E BOLETOS PENDENTES (%d) [FIFO] ====\n", F.tam);
+    atual = F.inicio;
+    while (atual != NULL) {
+        Exibir_boleto(atual->dado, ordem);
+        atual = atual->prox;
+        ordem++;
+    }
+    printf("=========================================================\n");
+}
+
+void Consultar_proximo_boleto(Fila_boletos F) {
+    if (Verifica_fila_vazia(F)) {
+        printf("\nA FILA DE COMPENSACAO NOTURNA ESTA VAZIA\n");
+        return;
+    }
+    printf("\nPROXIMO TITULO A SER LIQUIDADO (FRENTE DA FILA):\n");
+    Exibir_boleto(F.inicio->dado, 1);
+}
+
+void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
+    Boleto atual;
+    int pos;
+    int ordem = 0;
+    int liquidados = 0;
+    int rejeitados = 0;
+    float total_liquidado = 0.0f;
+
+    if (Verifica_fila_vazia(*F)) {
+        printf("\nNENHUM TITULO NA FILA PARA COMPENSACAO NOTURNA\n");
+        return;
+    }
+
+    printf("\n======= INICIANDO COMPENSACAO NOTURNA EM LOTE (FIFO) =======\n");
+    while (Desenfileirar_boleto(F, &atual)) {
+        ordem++;
+        pos = Buscar_posicao_conta(*L, atual.id_conta);
+        if (pos == -1) {
+            printf("  [%d] Boleto #%d | Conta %d | R$ %.2f -> REJEITADO (Conta inexistente)\n",
+                   ordem, atual.codigo_boleto, atual.id_conta, atual.valor);
+            rejeitados++;
+        } else if (atual.valor > L->item[pos].saldo) {
+            printf("  [%d] Boleto #%d | Conta %d | R$ %.2f -> REJEITADO (Saldo insuficiente: R$ %.2f)\n",
+                   ordem, atual.codigo_boleto, atual.id_conta, atual.valor, L->item[pos].saldo);
+            rejeitados++;
+        } else {
+            L->item[pos].saldo -= atual.valor;
+            liquidados++;
+            total_liquidado += atual.valor;
+            printf("  [%d] Boleto #%d | Conta %d (%s) | R$ %.2f -> LIQUIDADO (Novo saldo: R$ %.2f)\n",
+                   ordem, atual.codigo_boleto, atual.id_conta, L->item[pos].nome,
+                   atual.valor, L->item[pos].saldo);
+        }
+    }
+    printf("------------------------------------------------------------\n");
+    printf("Resumo do lote: %d processado(s) | %d liquidado(s) | %d rejeitado(s)\n",
+           ordem, liquidados, rejeitados);
+    printf("Montante total liquidado: R$ %.2f\n", total_liquidado);
+    printf("============================================================\n");
+}
+
+void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
+    int op;
+    Boleto B;
+
+    do {
+        printf("+==========================================================+\n");
+        printf("|       6. COMPENSACAO NOTURNA DE BOLETOS [FILA FIFO]      |\n");
+        printf("+==========================================================+\n");
+        printf("|  [1] Receber / Enfileirar titulo ou boleto               |\n");
+        printf("|  [2] Listar fila de titulos pendentes (ordem FIFO)       |\n");
+        printf("|  [3] Consultar proximo titulo da fila                    |\n");
+        printf("|  [4] Executar compensacao noturna em lote                |\n");
+        printf("+----------------------------------------------------------+\n");
+        printf("|  [0] Voltar ao menu principal                            |\n");
+        printf("+==========================================================+\n");
+        printf("Opcao: ");
+        if (scanf("%d", &op) != 1) {
+            op = -1;
+        }
+        Limpar_buffer();
+
+        switch (op) {
+            case 1:
+                if (Ler_boleto(&B)) {
+                    if (Enfileirar_boleto(F, B)) {
+                        printf("\nBOLETO #%d ENFILEIRADO COM SUCESSO (Posicao na fila: %d)\n",
+                               B.codigo_boleto, F->tam);
+                    }
+                }
+                Pausar_tela();
+                break;
+            case 2:
+                Exibir_fila_boletos(*F);
+                Pausar_tela();
+                break;
+            case 3:
+                Consultar_proximo_boleto(*F);
+                Pausar_tela();
+                break;
+            case 4:
+                Processar_compensacao_noturna(F, L);
+                Pausar_tela();
+                break;
+            case 0:
+                Espacar_tela();
+                break;
+            default:
+                printf("\nENTRE COM A OPCAO CORRETA\n");
+                Pausar_tela();
+                break;
+        }
+    } while (op != 0);
 }
 
 void Menu_notificacoes() {
@@ -393,9 +857,10 @@ void Menu_principal() {
     printf("|  [3] Transferencia entre Contas / Pix    (Vetor)         |\n");
     printf("|  [4] Extrato / Historico de Transacoes   (Lista)         |\n");
     printf("|  [5] Desfazer Ultima Operacao (Undo)     (Pilha)         |\n");
-    printf("|  [6] Fila de Atendimento / Pix Agendado  (Fila)          |\n");
+    printf("|  [6] Compensacao Noturna de Boletos      (Fila)          |\n");
     printf("|  [7] Notificacoes do App                 (Deque)         |\n");
     printf("|  [8] Relatorio de Gastos (Mes/Categoria) (Matriz)        |\n");
+    printf("|  [9] Tabela de Tarifas e Codigos         (Vetor O(1))    |\n");
     printf("+----------------------------------------------------------+\n");
     printf("|  [0] Sair                                                |\n");
     printf("+==========================================================+\n");
@@ -404,9 +869,13 @@ void Menu_principal() {
 
 int main() {
     Lista_est L;
+    Tabela_tarifas T;
+    Fila_boletos F;
     int op;
 
     Criar_Lista_vazia(&L);
+    Inicializar_tabela_tarifas(&T);
+    Criar_fila_vazia(&F);
 
     do {
         Menu_principal();
@@ -420,7 +889,7 @@ int main() {
                 Menu_cadastro_contas(&L);
                 break;
             case 2:
-                Menu_deposito_saque(&L);
+                Menu_deposito_saque(&L, T);
                 break;
             case 3:
                 Menu_transferencia_pix();
@@ -432,13 +901,16 @@ int main() {
                 Menu_desfazer_operacao();
                 break;
             case 6:
-                Menu_fila_atendimento();
+                Menu_compensacao_noturna(&F, &L);
                 break;
             case 7:
                 Menu_notificacoes();
                 break;
             case 8:
                 Menu_relatorio_gastos();
+                break;
+            case 9:
+                Menu_tabela_tarifas(&T, &L);
                 break;
             case 0:
                 printf("\nOBRIGADO POR UTILIZAR O BANCO MASTER\n");
@@ -450,5 +922,6 @@ int main() {
         }
     } while (op != 0);
 
+    Liberar_fila_boletos(&F);
     return 0;
 }
