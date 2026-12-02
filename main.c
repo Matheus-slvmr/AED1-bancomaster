@@ -1,8 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #define MAX 100
 #define MESES 12
 #define CATEGORIAS 5
+#define ARQUIVO_HISTORICO "historico.data"
 
 typedef struct {
     int id;
@@ -15,6 +17,24 @@ typedef struct {
     Conta item[MAX];
     int prim, ult, tam;
 } Lista_est;
+
+typedef struct {
+    int idConta;
+    char tipo[30];
+    float valor;
+    float saldoApos;
+} Movimentacao;
+
+typedef struct No_mov {
+    Movimentacao item;
+    struct No_mov *prox;
+} No_mov;
+
+typedef struct {
+    No_mov *prim;
+    No_mov *ult;
+    int tam;
+} Lista_enc;
 
 void Limpar_buffer() {
     int c;
@@ -335,6 +355,126 @@ void Menu_deposito_saque(Lista_est *L) {
     } while (op != 0);
 }
 
+void Criar_lista_enc_vazia(Lista_enc *H) {
+    H->prim = NULL;
+    H->ult = NULL;
+    H->tam = 0;
+}
+
+int Verifica_lista_enc_vazia(Lista_enc H) {
+    return (H.prim == NULL);
+}
+
+void Insere_movimentacao(Lista_enc *H, Movimentacao X) {
+    No_mov *novo;
+
+    novo = (No_mov *) malloc(sizeof(No_mov));
+    if (novo == NULL) {
+        printf("\nERRO: NAO FOI POSSIVEL ALOCAR A MOVIMENTACAO\n");
+    } else {
+        novo->item = X;
+        novo->prox = NULL;
+
+        if (Verifica_lista_enc_vazia(*H)) {
+            H->prim = novo;
+        } else {
+            H->ult->prox = novo;
+        }
+        H->ult = novo;
+        H->tam++;
+    }
+}
+
+void Registrar_movimentacao(Lista_enc *H, int idConta, char tipo[], float valor, float saldoApos) {
+    Movimentacao X;
+
+    X.idConta = idConta;
+    strcpy(X.tipo, tipo);
+    X.valor = valor;
+    X.saldoApos = saldoApos;
+    Insere_movimentacao(H, X);
+}
+
+void Exibir_movimentacao(Movimentacao X) {
+    printf("----------------------------------------------\n");
+    printf("Tipo                : %s\n", X.tipo);
+    printf("Valor               : R$ %.2f\n", X.valor);
+    printf("Saldo apos operacao : R$ %.2f\n", X.saldoApos);
+}
+
+void Exibir_extrato(Lista_enc H, int idConta) {
+    No_mov *p;
+    int encontrou;
+
+    encontrou = 0;
+    p = H.prim;
+    printf("\n================ EXTRATO DA CONTA %d ================\n", idConta);
+
+    while (p != NULL) {
+        if (p->item.idConta == idConta) {
+            Exibir_movimentacao(p->item);
+            encontrou = 1;
+        }
+        p = p->prox;
+    }
+
+    if (!encontrou) {
+        printf("NENHUMA MOVIMENTACAO ENCONTRADA\n");
+    }
+    printf("=====================================================\n");
+}
+
+void Salvar_historico(Lista_enc H) {
+    FILE *arq;
+    No_mov *p;
+
+    arq = fopen(ARQUIVO_HISTORICO, "wb");
+    if (arq == NULL) {
+        printf("\nERRO AO SALVAR O HISTORICO\n");
+    } else {
+        fwrite(&H.tam, sizeof(int), 1, arq);
+        p = H.prim;
+        while (p != NULL) {
+            fwrite(&p->item, sizeof(Movimentacao), 1, arq);
+            p = p->prox;
+        }
+        fclose(arq);
+    }
+}
+
+void Carregar_historico(Lista_enc *H) {
+    FILE *arq;
+    Movimentacao X;
+    int i, quantidade;
+
+    arq = fopen(ARQUIVO_HISTORICO, "rb");
+    if (arq == NULL) {
+        return;
+    }
+
+    if (fread(&quantidade, sizeof(int), 1, arq) == 1) {
+        for (i = 0; i < quantidade; i++) {
+            if (fread(&X, sizeof(Movimentacao), 1, arq) == 1) {
+                Insere_movimentacao(H, X);
+            }
+        }
+    }
+    fclose(arq);
+}
+
+void Liberar_historico(Lista_enc *H) {
+    No_mov *p;
+    No_mov *aux;
+
+    p = H->prim;
+    while (p != NULL) {
+        aux = p;
+        p = p->prox;
+        free(aux);
+    }
+    Criar_lista_enc_vazia(H);
+}
+
 void Menu_transferencia_pix() {
     printf("\n+==========================================================+\n");
     printf("|              3. TRANSFERENCIA / PIX [VETOR]              |\n");
@@ -343,11 +483,17 @@ void Menu_transferencia_pix() {
     Pausar_tela();
 }
 
-void Menu_extrato_historico() {
+void Menu_extrato_historico(Lista_enc *H) {
+    int id;
+
     printf("\n+==========================================================+\n");
     printf("|        4. EXTRATO E HISTORICO [LISTA ENCADEADA]          |\n");
     printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
+
+    printf("\nEntre com o ID da conta: ");
+    scanf("%d", &id);
+    Limpar_buffer();
+    Exibir_extrato(*H, id);
     Pausar_tela();
 }
 
@@ -404,9 +550,12 @@ void Menu_principal() {
 
 int main() {
     Lista_est L;
+    Lista_enc H;
     int op;
 
     Criar_Lista_vazia(&L);
+    Criar_lista_enc_vazia(&H);
+    Carregar_historico(&H);
 
     do {
         Menu_principal();
@@ -426,7 +575,7 @@ int main() {
                 Menu_transferencia_pix();
                 break;
             case 4:
-                Menu_extrato_historico();
+                Menu_extrato_historico(&H);
                 break;
             case 5:
                 Menu_desfazer_operacao();
@@ -450,5 +599,7 @@ int main() {
         }
     } while (op != 0);
 
+    Salvar_historico(H);
+    Liberar_historico(&H);
     return 0;
 }
