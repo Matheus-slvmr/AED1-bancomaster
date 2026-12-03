@@ -6,6 +6,7 @@
 #define CATEGORIAS 5
 #define MAX_OPERACOES 10
 #define CODIGO_OP_SAQUE 1
+#define ARQUIVO_HISTORICO "historico.data"
 
 typedef struct {
     int id;
@@ -18,6 +19,24 @@ typedef struct {
     Conta item[MAX];
     int prim, ult, tam;
 } Lista_est;
+
+typedef struct {
+    int idConta;
+    char tipo[30];
+    float valor;
+    float saldoApos;
+} Movimentacao;
+
+typedef struct No_mov {
+    Movimentacao item;
+    struct No_mov *prox;
+} No_mov;
+
+typedef struct {
+    No_mov *prim;
+    No_mov *ult;
+    int tam;
+} Lista_enc;
 
 typedef struct {
     int codigo;
@@ -273,7 +292,130 @@ int Buscar_posicao_conta(Lista_est L, int id) {
     return i;
 }
 
-void Depositar_conta(Lista_est *L, int id, float valor) {
+void Criar_lista_enc_vazia(Lista_enc *H) {
+    H->prim = NULL;
+    H->ult = NULL;
+    H->tam = 0;
+}
+
+int Verifica_lista_enc_vazia(Lista_enc H) {
+    return (H.prim == NULL);
+}
+
+void Insere_movimentacao(Lista_enc *H, Movimentacao X) {
+    No_mov *novo;
+
+    novo = (No_mov *) malloc(sizeof(No_mov));
+    if (novo == NULL) {
+        printf("\nERRO: NAO FOI POSSIVEL ALOCAR A MOVIMENTACAO\n");
+    } else {
+        novo->item = X;
+        novo->prox = NULL;
+
+        if (Verifica_lista_enc_vazia(*H)) {
+            H->prim = novo;
+        } else {
+            H->ult->prox = novo;
+        }
+        H->ult = novo;
+        H->tam++;
+    }
+}
+
+void Registrar_movimentacao(Lista_enc *H, int idConta, const char *tipo, float valor, float saldoApos) {
+    Movimentacao X;
+
+    if (H == NULL) {
+        return;
+    }
+    X.idConta = idConta;
+    snprintf(X.tipo, sizeof(X.tipo), "%s", tipo);
+    X.valor = valor;
+    X.saldoApos = saldoApos;
+    Insere_movimentacao(H, X);
+}
+
+void Exibir_movimentacao(Movimentacao X) {
+    printf("----------------------------------------------\n");
+    printf("Tipo                : %s\n", X.tipo);
+    printf("Valor               : R$ %.2f\n", X.valor);
+    printf("Saldo apos operacao : R$ %.2f\n", X.saldoApos);
+}
+
+void Exibir_extrato(Lista_enc H, int idConta) {
+    No_mov *p;
+    int encontrou;
+
+    encontrou = 0;
+    p = H.prim;
+    printf("\n================ EXTRATO DA CONTA %d ================\n", idConta);
+
+    while (p != NULL) {
+        if (p->item.idConta == idConta) {
+            Exibir_movimentacao(p->item);
+            encontrou = 1;
+        }
+        p = p->prox;
+    }
+
+    if (!encontrou) {
+        printf("NENHUMA MOVIMENTACAO ENCONTRADA\n");
+    }
+    printf("=====================================================\n");
+}
+
+void Salvar_historico(Lista_enc H) {
+    FILE *arq;
+    No_mov *p;
+
+    arq = fopen(ARQUIVO_HISTORICO, "wb");
+    if (arq == NULL) {
+        printf("\nERRO AO SALVAR O HISTORICO\n");
+    } else {
+        fwrite(&H.tam, sizeof(int), 1, arq);
+        p = H.prim;
+        while (p != NULL) {
+            fwrite(&p->item, sizeof(Movimentacao), 1, arq);
+            p = p->prox;
+        }
+        fclose(arq);
+    }
+}
+
+void Carregar_historico(Lista_enc *H) {
+    FILE *arq;
+    Movimentacao X;
+    int i, quantidade;
+
+    arq = fopen(ARQUIVO_HISTORICO, "rb");
+    if (arq == NULL) {
+        return;
+    }
+
+    if (fread(&quantidade, sizeof(int), 1, arq) == 1) {
+        for (i = 0; i < quantidade; i++) {
+            if (fread(&X, sizeof(Movimentacao), 1, arq) == 1) {
+                Insere_movimentacao(H, X);
+            }
+        }
+    }
+    fclose(arq);
+}
+
+void Liberar_historico(Lista_enc *H) {
+    No_mov *p;
+    No_mov *aux;
+
+    p = H->prim;
+    while (p != NULL) {
+        aux = p;
+        p = p->prox;
+        free(aux);
+    }
+    Criar_lista_enc_vazia(H);
+}
+
+void Depositar_conta(Lista_est *L, Lista_enc *H, int id, float valor) {
     int pos;
     if (valor <= 0) {
         printf("\nVALOR INVALIDO PARA DEPOSITO\n");
@@ -283,6 +425,7 @@ void Depositar_conta(Lista_est *L, int id, float valor) {
             printf("\nCONTA COM ID %d NAO ENCONTRADA - DEPOSITO\n", id);
         } else {
             L->item[pos].saldo = L->item[pos].saldo + valor;
+            Registrar_movimentacao(H, id, "Deposito", valor, L->item[pos].saldo);
             printf("\nDEPOSITO REALIZADO COM SUCESSO\n");
             Exibir_conta(L->item[pos]);
         }
@@ -394,9 +537,10 @@ void Cadastrar_ou_atualizar_tarifa(Tabela_tarifas *T) {
     Exibir_operacao_tarifa(T->itens[codigo]);
 }
 
-void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, int id_conta, int codigo) {
+void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, Lista_enc *H, int id_conta, int codigo) {
     Operacao_tarifa op;
     int pos;
+    char tipo_mov[30];
 
     if (!Buscar_tarifa_direta(T, codigo, &op)) {
         printf("\nOPERACAO COM CODIGO %d NAO ENCONTRADA NA TABELA\n", codigo);
@@ -416,12 +560,14 @@ void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, int id_conta, int codig
     }
 
     L->item[pos].saldo -= op.tarifa;
+    snprintf(tipo_mov, sizeof(tipo_mov), "Tarifa: %.21s", op.descricao);
+    Registrar_movimentacao(H, id_conta, tipo_mov, op.tarifa, L->item[pos].saldo);
     printf("\nTARIFA APLICADA COM SUCESSO\n");
     Exibir_operacao_tarifa(op);
     Exibir_conta(L->item[pos]);
 }
 
-void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L) {
+void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L, Lista_enc *H) {
     int op, codigo, id_conta;
     Operacao_tarifa encontrada;
 
@@ -482,7 +628,7 @@ void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L) {
                     printf("\nCODIGO INVALIDO\n");
                 } else {
                     Limpar_buffer();
-                    Cobrar_tarifa_conta(*T, L, id_conta, codigo);
+                    Cobrar_tarifa_conta(*T, L, H, id_conta, codigo);
                 }
                 Pausar_tela();
                 break;
@@ -497,7 +643,7 @@ void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L) {
     } while (op != 0);
 }
 
-void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
+void Sacar_conta(Lista_est *L, Tabela_tarifas T, Lista_enc *H, int id, float valor) {
     int pos;
     Operacao_tarifa op_saque;
     float tarifa = 0.0f;
@@ -526,7 +672,13 @@ void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
         return;
     }
 
-    L->item[pos].saldo = L->item[pos].saldo - total_debito;
+    L->item[pos].saldo = L->item[pos].saldo - valor;
+    Registrar_movimentacao(H, id, "Saque", valor, L->item[pos].saldo);
+    if (tarifa > 0.0f) {
+        L->item[pos].saldo = L->item[pos].saldo - tarifa;
+        Registrar_movimentacao(H, id, "Tarifa de Saque", tarifa, L->item[pos].saldo);
+    }
+
     printf("\nSAQUE REALIZADO COM SUCESSO\n");
     printf("Valor sacado   : R$ %.2f\n", valor);
     printf("Tarifa (Cod %d) : R$ %.2f\n", CODIGO_OP_SAQUE, tarifa);
@@ -534,7 +686,7 @@ void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
     Exibir_conta(L->item[pos]);
 }
 
-void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
+void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Lista_enc *H) {
     int op, id;
     float valor;
 
@@ -562,7 +714,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
                 printf("Entre com o valor do deposito: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Depositar_conta(L, id, valor);
+                Depositar_conta(L, H, id, valor);
                 Pausar_tela();
                 break;
             case 2:
@@ -572,7 +724,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
                 printf("Entre com o valor do saque: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Sacar_conta(L, T, id, valor);
+                Sacar_conta(L, T, H, id, valor);
                 Pausar_tela();
                 break;
             case 3:
@@ -601,11 +753,17 @@ void Menu_transferencia_pix() {
     Pausar_tela();
 }
 
-void Menu_extrato_historico() {
+void Menu_extrato_historico(Lista_enc *H) {
+    int id;
+
     printf("\n+==========================================================+\n");
     printf("|        4. EXTRATO E HISTORICO [LISTA ENCADEADA]          |\n");
     printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
+
+    printf("\nEntre com o ID da conta: ");
+    scanf("%d", &id);
+    Limpar_buffer();
+    Exibir_extrato(*H, id);
     Pausar_tela();
 }
 
@@ -736,7 +894,7 @@ void Consultar_proximo_boleto(Fila_boletos F) {
     Exibir_boleto(F.inicio->dado, 1);
 }
 
-void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
+void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
     Boleto atual;
     int pos;
     int ordem = 0;
@@ -763,6 +921,7 @@ void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
             rejeitados++;
         } else {
             L->item[pos].saldo -= atual.valor;
+            Registrar_movimentacao(H, atual.id_conta, "Compensacao Boleto", atual.valor, L->item[pos].saldo);
             liquidados++;
             total_liquidado += atual.valor;
             printf("  [%d] Boleto #%d | Conta %d (%s) | R$ %.2f -> LIQUIDADO (Novo saldo: R$ %.2f)\n",
@@ -777,7 +936,7 @@ void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
     printf("============================================================\n");
 }
 
-void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
+void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
     int op;
     Boleto B;
 
@@ -817,7 +976,7 @@ void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L) {
                 Pausar_tela();
                 break;
             case 4:
-                Processar_compensacao_noturna(F, L);
+                Processar_compensacao_noturna(F, L, H);
                 Pausar_tela();
                 break;
             case 0:
@@ -869,11 +1028,14 @@ void Menu_principal() {
 
 int main() {
     Lista_est L;
+    Lista_enc H;
     Tabela_tarifas T;
     Fila_boletos F;
     int op;
 
     Criar_Lista_vazia(&L);
+    Criar_lista_enc_vazia(&H);
+    Carregar_historico(&H);
     Inicializar_tabela_tarifas(&T);
     Criar_fila_vazia(&F);
 
@@ -889,19 +1051,19 @@ int main() {
                 Menu_cadastro_contas(&L);
                 break;
             case 2:
-                Menu_deposito_saque(&L, T);
+                Menu_deposito_saque(&L, T, &H);
                 break;
             case 3:
                 Menu_transferencia_pix();
                 break;
             case 4:
-                Menu_extrato_historico();
+                Menu_extrato_historico(&H);
                 break;
             case 5:
                 Menu_desfazer_operacao();
                 break;
             case 6:
-                Menu_compensacao_noturna(&F, &L);
+                Menu_compensacao_noturna(&F, &L, &H);
                 break;
             case 7:
                 Menu_notificacoes();
@@ -910,7 +1072,7 @@ int main() {
                 Menu_relatorio_gastos();
                 break;
             case 9:
-                Menu_tabela_tarifas(&T, &L);
+                Menu_tabela_tarifas(&T, &L, &H);
                 break;
             case 0:
                 printf("\nOBRIGADO POR UTILIZAR O BANCO MASTER\n");
@@ -922,6 +1084,8 @@ int main() {
         }
     } while (op != 0);
 
+    Salvar_historico(H);
+    Liberar_historico(&H);
     Liberar_fila_boletos(&F);
     return 0;
 }
