@@ -142,6 +142,14 @@ main()
 
 ---
 
+## Funcionalidade 4 - Extrato e historico
+
+A funcionalidade 4 usa uma lista encadeada para guardar as movimentacoes. Cada movimentacao possui o ID da conta, o tipo, o valor e o saldo depois da operacao.
+
+As funcoes principais sao `Registrar_movimentacao`, `Exibir_extrato`, `Salvar_historico` e `Carregar_historico`.
+
+O historico e salvo no arquivo binario `historico.data` quando o programa termina e e carregado quando o programa inicia. O modulo 2 e o modulo 3 ainda precisam chamar `Registrar_movimentacao` depois de realizarem deposito, saque ou Pix.
+
 ## Mapa das 8 funcionalidades do projeto
 
 1. **Cadastro de Contas** (`Lista_est` — Vetor de structs) — **Implementado**
