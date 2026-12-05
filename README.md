@@ -130,7 +130,10 @@ main()
               |     |                                 |-- Exibir_conta(L->item[pos])
               |     |-- case 3 -> le id -> Consultar_conta_lista(*L, id)
               |     |-- case 0 -> Espacar_tela() -> volta para main()
-              |-- case 3..8 -> Funcoes esqueleto das proximas etapas
+              |-- case 3..5 e 8 -> Funcoes ainda nao implementadas
+              |-- case 6 -> Menu_compensacao_noturna(&F, &L, &D)
+              |-- case 7 -> Menu_notificacoes(&D)
+              |-- case 9 -> Menu_tabela_tarifas(&T, &L, &D)
               |-- case 0 -> Encerra o programa
 ```
 
@@ -142,13 +145,16 @@ main()
 
 ---
 
-## Mapa das 8 funcionalidades do projeto
+## Mapa das funcionalidades do projeto
 
 1. **Cadastro de Contas** (`Lista_est` — Vetor de structs) — **Implementado**
 2. **Deposito e Saque** (`Lista_est` — Vetor de structs) — **Implementado**
 3. **Transferencia entre Contas / Pix** (Vetor de structs) — *Esqueleto pronto*
 4. **Extrato / Historico de Transacoes** (Lista encadeada) — *Esqueleto pronto*
 5. **Desfazer Ultima Operacao / Undo** (Pilha) — *Esqueleto pronto*
-6. **Fila de Atendimento / Pix Agendado** (Fila) — *Esqueleto pronto*
-7. **Notificacoes do App** (Deque) — *Esqueleto pronto*
+6. **Compensacao Noturna de Boletos** (`Fila_boletos`) — **Implementado**
+7. **Notificacoes do App** (`Deque_notificacoes`) — **Implementado**
 8. **Relatorio de Gastos por Mes/Categoria** (Matriz) — *Esqueleto pronto*
+9. **Tabela de Tarifas e Codigos** (`Tabela_tarifas`) — **Implementado**
+
+As notificacoes sao registradas apos operacoes concluidas de cadastro ou remocao de conta, deposito, saque, cobranca de tarifa e processamento de boletos. A deque mostra as mais recentes primeiro e permite dispensar uma notificacao pelo inicio ou pelo fim.
