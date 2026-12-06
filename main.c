@@ -6,6 +6,9 @@
 #define CATEGORIAS 5
 #define MAX_OPERACOES 10
 #define CODIGO_OP_SAQUE 1
+#define OP_DEPOSITO 1
+#define OP_SAQUE 2
+#define OP_TRANSFERENCIA 3
 
 typedef struct {
     int id;
@@ -49,6 +52,26 @@ typedef struct {
     int tam;
 } Fila_boletos;
 
+typedef struct {
+    int tipo;
+    int id_origem;
+    int id_destino;
+    float valor;
+}Operacao;
+
+typedef struct No_pilha {
+    Operacao item;
+    struct No_pilha *prox;
+}No_pilha;
+
+typedef struct {
+    int tamanho;
+    No_pilha *topo;
+    
+}Pilha;
+
+
+
 void Limpar_buffer() {
     int c;
     while ((c = getchar()) != '\n' && c != EOF) {
@@ -75,6 +98,53 @@ void Remover_quebra_linha(char texto[]) {
             texto[i] = '\0';
             break;
         }
+    }
+}
+
+void Criar_pilha_vazia(Pilha *P) {
+    P->topo = NULL;
+}
+
+int Verifica_pilha_vazia(Pilha P) {
+    return (P.topo == NULL);
+}
+
+void Empilhar_operacao(Pilha *P, Operacao X) {
+    No_pilha *novo;
+    novo = (No_pilha *) malloc(sizeof(No_pilha));
+    if (novo == NULL) {
+        printf("\nERRO: NAO FOI POSSIVEL ALOCAR A OPERACAO NA PILHA\n");
+    } else {
+        novo->item = X;
+        novo->prox = P->topo;
+        P->topo = novo;
+    }
+}
+
+void Registrar_pilha_operacao(Pilha *P, int tipo, int id_origem, int id_destino, float valor) {
+    Operacao X;
+    X.tipo = tipo;
+    X.id_origem = id_origem;
+    X.id_destino = id_destino;
+    X.valor = valor;
+    Empilhar_operacao(P, X);
+}
+
+int Desempilhar_operacao(Pilha *P, Operacao *X) {
+    No_pilha *aux;
+    if (Verifica_pilha_vazia(*P)) {
+        return 0;
+    }
+    aux = P->topo;
+    *X = aux->item;
+    P->topo = aux->prox;
+    free(aux);
+    return 1;
+}
+
+void Liberar_pilha(Pilha *P) {
+    Operacao lixo;
+    while (Desempilhar_operacao(P, &lixo)) {
     }
 }
 
@@ -273,7 +343,7 @@ int Buscar_posicao_conta(Lista_est L, int id) {
     return i;
 }
 
-void Depositar_conta(Lista_est *L, int id, float valor) {
+void Depositar_conta(Lista_est *L, Pilha *P, int id, float valor) {
     int pos;
     if (valor <= 0) {
         printf("\nVALOR INVALIDO PARA DEPOSITO\n");
@@ -283,6 +353,7 @@ void Depositar_conta(Lista_est *L, int id, float valor) {
             printf("\nCONTA COM ID %d NAO ENCONTRADA - DEPOSITO\n", id);
         } else {
             L->item[pos].saldo = L->item[pos].saldo + valor;
+            Registrar_pilha_operacao(P, OP_DEPOSITO, id, -1, valor);
             printf("\nDEPOSITO REALIZADO COM SUCESSO\n");
             Exibir_conta(L->item[pos]);
         }
@@ -497,7 +568,7 @@ void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L) {
     } while (op != 0);
 }
 
-void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
+void Sacar_conta(Lista_est *L, Tabela_tarifas T, Pilha *P, int id, float valor) {
     int pos;
     Operacao_tarifa op_saque;
     float tarifa = 0.0f;
@@ -527,6 +598,7 @@ void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
     }
 
     L->item[pos].saldo = L->item[pos].saldo - total_debito;
+    Registrar_pilha_operacao(P, OP_SAQUE, id, -1, total_debito);
     printf("\nSAQUE REALIZADO COM SUCESSO\n");
     printf("Valor sacado   : R$ %.2f\n", valor);
     printf("Tarifa (Cod %d) : R$ %.2f\n", CODIGO_OP_SAQUE, tarifa);
@@ -534,7 +606,7 @@ void Sacar_conta(Lista_est *L, Tabela_tarifas T, int id, float valor) {
     Exibir_conta(L->item[pos]);
 }
 
-void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
+void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Pilha *P) {
     int op, id;
     float valor;
 
@@ -562,7 +634,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
                 printf("Entre com o valor do deposito: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Depositar_conta(L, id, valor);
+                Depositar_conta(L, P, id, valor);
                 Pausar_tela();
                 break;
             case 2:
@@ -572,7 +644,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T) {
                 printf("Entre com o valor do saque: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Sacar_conta(L, T, id, valor);
+                Sacar_conta(L, T, P, id, valor);
                 Pausar_tela();
                 break;
             case 3:
@@ -609,12 +681,119 @@ void Menu_extrato_historico() {
     Pausar_tela();
 }
 
-void Menu_desfazer_operacao() {
-    printf("\n+==========================================================+\n");
-    printf("|       5. DESFAZER ULTIMA OPERACAO (UNDO) [PILHA]         |\n");
-    printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
-    Pausar_tela();
+void Exibir_operacao_pilha(Operacao X) {
+    printf("----------------------------------------------------------\n");
+    if (X.tipo == OP_DEPOSITO) {
+        printf("Tipo          : DEPOSITO\n");
+        printf("Conta         : %d\n", X.id_origem);
+    } else if (X.tipo == OP_SAQUE) {
+        printf("Tipo          : SAQUE\n");
+        printf("Conta         : %d\n", X.id_origem);
+    } else if (X.tipo == OP_TRANSFERENCIA) {
+        printf("Tipo          : TRANSFERENCIA\n");
+        printf("Conta origem  : %d\n", X.id_origem);
+        printf("Conta destino : %d\n", X.id_destino);
+    }
+    printf("Valor         : R$ %.2f\n", X.valor);
+    printf("----------------------------------------------------------\n");
+}
+
+void Desfazer_ultima_operacao(Pilha *P, Lista_est *L) {
+    Operacao op;
+    int pos_orig, pos_dest;
+
+    if (!Desempilhar_operacao(P, &op)) {
+        printf("\nNENHUMA OPERACAO PARA DESFAZER - PILHA VAZIA\n");
+        return;
+    }
+
+    if (op.tipo == OP_DEPOSITO) {
+        pos_orig = Buscar_posicao_conta(*L, op.id_origem);
+        if (pos_orig == -1) {
+            printf("\nCONTA %d NAO ENCONTRADA PARA DESFAZER DEPOSITO\n", op.id_origem);
+            return;
+        }
+        if (L->item[pos_orig].saldo < op.valor) {
+            printf("\nSALDO INSUFICIENTE NA CONTA %d PARA ESTORNAR DEPOSITO DE R$ %.2f\n",
+                   op.id_origem, op.valor);
+            return;
+        }
+        L->item[pos_orig].saldo = L->item[pos_orig].saldo - op.valor;
+        printf("\nDEPOSITO DESFEITO COM SUCESSO\n");
+        Exibir_operacao_pilha(op);
+        Exibir_conta(L->item[pos_orig]);
+    } else if (op.tipo == OP_SAQUE) {
+        pos_orig = Buscar_posicao_conta(*L, op.id_origem);
+        if (pos_orig == -1) {
+            printf("\nCONTA %d NAO ENCONTRADA PARA DESFAZER SAQUE\n", op.id_origem);
+            return;
+        }
+        L->item[pos_orig].saldo = L->item[pos_orig].saldo + op.valor;
+        printf("\nSAQUE DESFEITO COM SUCESSO (VALOR ESTORNADO)\n");
+        Exibir_operacao_pilha(op);
+        Exibir_conta(L->item[pos_orig]);
+    } else if (op.tipo == OP_TRANSFERENCIA) {
+        pos_orig = Buscar_posicao_conta(*L, op.id_origem);
+        pos_dest = Buscar_posicao_conta(*L, op.id_destino);
+        if (pos_orig == -1 || pos_dest == -1) {
+            printf("\nCONTA ORIGEM OU DESTINO NAO ENCONTRADA PARA DESFAZER TRANSFERENCIA\n");
+            return;
+        }
+        if (L->item[pos_dest].saldo < op.valor) {
+            printf("\nSALDO INSUFICIENTE NA CONTA %d PARA ESTORNAR TRANSFERENCIA\n",
+                   op.id_destino);
+            return;
+        }
+        L->item[pos_dest].saldo = L->item[pos_dest].saldo - op.valor;
+        L->item[pos_orig].saldo = L->item[pos_orig].saldo + op.valor;
+        printf("\nTRANSFERENCIA DESFEITA COM SUCESSO\n");
+        Exibir_operacao_pilha(op);
+        Exibir_conta(L->item[pos_orig]);
+        Exibir_conta(L->item[pos_dest]);
+    }
+}
+
+void Menu_desfazer_operacao(Pilha *P, Lista_est *L) {
+    int op;
+
+    do {
+        printf("+==========================================================+\n");
+        printf("|       5. DESFAZER ULTIMA OPERACAO (UNDO) [PILHA]         |\n");
+        printf("+==========================================================+\n");
+        printf("|  [1] Desfazer ultima operacao                            |\n");
+        printf("|  [2] Consultar operacao no topo da pilha                 |\n");
+        printf("+----------------------------------------------------------+\n");
+        printf("|  [0] Voltar ao menu principal                            |\n");
+        printf("+==========================================================+\n");
+        printf("Opcao: ");
+        if (scanf("%d", &op) != 1) {
+            op = -1;
+        }
+        Limpar_buffer();
+
+        switch (op) {
+            case 1:
+                Desfazer_ultima_operacao(P, L);
+                Pausar_tela();
+                break;
+            case 2:
+                if (Verifica_pilha_vazia(*P)) {
+                    printf("\nPILHA VAZIA - NENHUMA OPERACAO REGISTRADA\n");
+                } else {
+                    printf("\nOPERACAO NO TOPO DA PILHA:\n");
+                    Exibir_operacao_pilha(P->topo->item);
+                }
+                Pausar_tela();
+                break;
+            case 0:
+                Espacar_tela();
+                break;
+            default:
+                printf("\nENTRE COM A OPCAO CORRETA\n");
+                Pausar_tela();
+                break;
+        }
+    } while (op != 0);
 }
 
 void Criar_fila_vazia(Fila_boletos *F) {
@@ -871,11 +1050,13 @@ int main() {
     Lista_est L;
     Tabela_tarifas T;
     Fila_boletos F;
+    Pilha P;
     int op;
 
     Criar_Lista_vazia(&L);
     Inicializar_tabela_tarifas(&T);
     Criar_fila_vazia(&F);
+    Criar_pilha_vazia(&P);
 
     do {
         Menu_principal();
@@ -889,7 +1070,7 @@ int main() {
                 Menu_cadastro_contas(&L);
                 break;
             case 2:
-                Menu_deposito_saque(&L, T);
+                Menu_deposito_saque(&L, T, &P);
                 break;
             case 3:
                 Menu_transferencia_pix();
@@ -898,7 +1079,7 @@ int main() {
                 Menu_extrato_historico();
                 break;
             case 5:
-                Menu_desfazer_operacao();
+                Menu_desfazer_operacao(&P, &L);
                 break;
             case 6:
                 Menu_compensacao_noturna(&F, &L);
@@ -923,5 +1104,6 @@ int main() {
     } while (op != 0);
 
     Liberar_fila_boletos(&F);
+    Liberar_pilha(&P);
     return 0;
 }
