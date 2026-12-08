@@ -159,7 +159,7 @@ O historico e salvo no arquivo binario `historico.data` quando o programa termin
 2. **Deposito e Saque** (`Lista_est` — Vetor de structs) — **Implementado**
 3. **Transferencia entre Contas / Pix** (Vetor de structs) — *Esqueleto pronto*
 4. **Extrato / Historico de Transacoes** (`Lista_enc` — Lista encadeada) — **Implementado**
-5. **Desfazer Ultima Operacao / Undo** (Pilha) — *Esqueleto pronto*
+5. **Desfazer Ultima Operacao / Undo** (`Pilha`) — **Implementado**
 6. **Compensacao Noturna de Boletos** (`Fila_boletos`) — **Implementado**
 7. **Notificacoes do App** (`Deque_notificacoes`) — **Implementado**
 8. **Relatorio de Gastos por Mes/Categoria** (Matriz) — *Esqueleto pronto*
