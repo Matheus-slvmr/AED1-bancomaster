@@ -68,6 +68,22 @@ typedef struct {
     int tam;
 } Fila_boletos;
 
+typedef struct {
+    char mensagem[120];
+} Notificacao;
+
+typedef struct No_notificacao {
+    Notificacao dado;
+    struct No_notificacao *ant;
+    struct No_notificacao *prox;
+} No_notificacao;
+
+typedef struct {
+    No_notificacao *inicio;
+    No_notificacao *fim;
+    int tam;
+} Deque_notificacoes;
+
 void Limpar_buffer() {
     int c;
     while ((c = getchar()) != '\n' && c != EOF) {
@@ -95,6 +111,110 @@ void Remover_quebra_linha(char texto[]) {
             break;
         }
     }
+}
+
+void Criar_deque_vazia(Deque_notificacoes *D) {
+    D->inicio = NULL;
+    D->fim = NULL;
+    D->tam = 0;
+}
+
+int Verifica_deque_vazia(Deque_notificacoes D) {
+    return (D.inicio == NULL);
+}
+
+int Inserir_inicio_deque(Deque_notificacoes *D, Notificacao N) {
+    No_notificacao *novo = (No_notificacao *)malloc(sizeof(No_notificacao));
+    if (novo == NULL) {
+        return 0;
+    }
+    novo->dado = N;
+    novo->ant = NULL;
+    novo->prox = D->inicio;
+    if (D->inicio == NULL) {
+        D->fim = novo;
+    } else {
+        D->inicio->ant = novo;
+    }
+    D->inicio = novo;
+    D->tam++;
+    return 1;
+}
+
+int Inserir_fim_deque(Deque_notificacoes *D, Notificacao N) {
+    No_notificacao *novo = (No_notificacao *)malloc(sizeof(No_notificacao));
+    if (novo == NULL) {
+        return 0;
+    }
+    novo->dado = N;
+    novo->ant = D->fim;
+    novo->prox = NULL;
+    if (D->fim == NULL) {
+        D->inicio = novo;
+    } else {
+        D->fim->prox = novo;
+    }
+    D->fim = novo;
+    D->tam++;
+    return 1;
+}
+
+int Remover_inicio_deque(Deque_notificacoes *D, Notificacao *N) {
+    No_notificacao *removido;
+    if (Verifica_deque_vazia(*D)) {
+        return 0;
+    }
+    removido = D->inicio;
+    if (N != NULL) {
+        *N = removido->dado;
+    }
+    D->inicio = removido->prox;
+    if (D->inicio == NULL) {
+        D->fim = NULL;
+    } else {
+        D->inicio->ant = NULL;
+    }
+    free(removido);
+    D->tam--;
+    return 1;
+}
+
+int Remover_fim_deque(Deque_notificacoes *D, Notificacao *N) {
+    No_notificacao *removido;
+    if (Verifica_deque_vazia(*D)) {
+        return 0;
+    }
+    removido = D->fim;
+    if (N != NULL) {
+        *N = removido->dado;
+    }
+    D->fim = removido->ant;
+    if (D->fim == NULL) {
+        D->inicio = NULL;
+    } else {
+        D->fim->prox = NULL;
+    }
+    free(removido);
+    D->tam--;
+    return 1;
+}
+
+void Registrar_notificacao(Deque_notificacoes *D, const char *mensagem) {
+    Notificacao N;
+    snprintf(N.mensagem, sizeof(N.mensagem), "%s", mensagem);
+    if (!Inserir_inicio_deque(D, N)) {
+        printf("\nAVISO: NAO FOI POSSIVEL ARMAZENAR A NOTIFICACAO\n");
+    }
+}
+
+void Limpar_deque_notificacoes(Deque_notificacoes *D) {
+    while (!Verifica_deque_vazia(*D)) {
+        Remover_fim_deque(D, NULL);
+    }
+}
+
+void Liberar_deque_notificacoes(Deque_notificacoes *D) {
+    Limpar_deque_notificacoes(D);
 }
 
 void Criar_Lista_vazia(Lista_est *L) {
@@ -139,10 +259,11 @@ void Exibir_conta(Conta X) {
     printf("**********************************************************\n");
 }
 
-void Insere_elemento_lista(Lista_est *L, Conta X) {
+int Insere_elemento_lista(Lista_est *L, Conta X) {
     int i, j;
     if (Verifica_lista_cheia(*L)) {
         printf("\nA LISTA DE CONTAS ESTA CHEIA - INSERE\n");
+        return 0;
     } else {
         i = L->prim;
         while ((i < L->ult) && (X.id > L->item[i].id)) {
@@ -150,6 +271,7 @@ void Insere_elemento_lista(Lista_est *L, Conta X) {
         }
         if ((i < L->ult) && (X.id == L->item[i].id)) {
             printf("\nJA EXISTE UMA CONTA COM O ID %d\n", X.id);
+            return 0;
         } else {
             if (i == L->ult) {
                 L->item[i] = X;
@@ -162,14 +284,16 @@ void Insere_elemento_lista(Lista_est *L, Conta X) {
             L->ult++;
             L->tam++;
             printf("\nINSERCAO REALIZADA COM SUCESSO\n");
+            return 1;
         }
     }
 }
 
-void Remove_elemento_lista(Lista_est *L, Conta *X) {
+int Remove_elemento_lista(Lista_est *L, Conta *X) {
     int i, j;
     if (Verifica_lista_vazia(*L)) {
         printf("\nA LISTA DE CONTAS ESTA VAZIA - REMOVE\n");
+        return 0;
     } else {
         i = L->prim;
         while ((i < L->ult) && (X->id > L->item[i].id)) {
@@ -177,6 +301,7 @@ void Remove_elemento_lista(Lista_est *L, Conta *X) {
         }
         if ((i == L->ult) || (X->id != L->item[i].id)) {
             printf("\nA CONTA COM ID %d NAO ESTA NA LISTA - REMOVE\n", X->id);
+            return 0;
         } else {
             *X = L->item[i];
             for (j = i; j < L->ult - 1; j++) {
@@ -186,6 +311,7 @@ void Remove_elemento_lista(Lista_est *L, Conta *X) {
             L->tam--;
             printf("\nCONTA REMOVIDA COM SUCESSO\n");
             Exibir_conta(*X);
+            return 1;
         }
     }
 }
@@ -220,9 +346,10 @@ void Exibir_lista_estatica(Lista_est L) {
     }
 }
 
-void Menu_cadastro_contas(Lista_est *L) {
+void Menu_cadastro_contas(Lista_est *L, Deque_notificacoes *D) {
     int op, id;
     Conta X;
+    char mensagem[120];
 
     do {
         printf("+==========================================================+\n");
@@ -244,7 +371,10 @@ void Menu_cadastro_contas(Lista_est *L) {
         switch (op) {
             case 1:
                 Ler_conta(&X);
-                Insere_elemento_lista(L, X);
+                if (Insere_elemento_lista(L, X)) {
+                    snprintf(mensagem, sizeof(mensagem), "Conta %d cadastrada.", X.id);
+                    Registrar_notificacao(D, mensagem);
+                }
                 Pausar_tela();
                 break;
             case 2:
@@ -252,7 +382,10 @@ void Menu_cadastro_contas(Lista_est *L) {
                 scanf("%d", &id);
                 Limpar_buffer();
                 X.id = id;
-                Remove_elemento_lista(L, &X);
+                if (Remove_elemento_lista(L, &X)) {
+                    snprintf(mensagem, sizeof(mensagem), "Conta %d removida.", X.id);
+                    Registrar_notificacao(D, mensagem);
+                }
                 Pausar_tela();
                 break;
             case 3:
@@ -415,7 +548,7 @@ void Liberar_historico(Lista_enc *H) {
     Criar_lista_enc_vazia(H);
 }
 
-void Depositar_conta(Lista_est *L, Lista_enc *H, int id, float valor) {
+void Depositar_conta(Lista_est *L, Lista_enc *H, int id, float valor, Deque_notificacoes *D) {
     int pos;
     if (valor <= 0) {
         printf("\nVALOR INVALIDO PARA DEPOSITO\n");
@@ -428,6 +561,11 @@ void Depositar_conta(Lista_est *L, Lista_enc *H, int id, float valor) {
             Registrar_movimentacao(H, id, "Deposito", valor, L->item[pos].saldo);
             printf("\nDEPOSITO REALIZADO COM SUCESSO\n");
             Exibir_conta(L->item[pos]);
+            {
+                char mensagem[120];
+                snprintf(mensagem, sizeof(mensagem), "Deposito de R$ %.2f na conta %d.", valor, id);
+                Registrar_notificacao(D, mensagem);
+            }
         }
     }
 }
@@ -537,7 +675,8 @@ void Cadastrar_ou_atualizar_tarifa(Tabela_tarifas *T) {
     Exibir_operacao_tarifa(T->itens[codigo]);
 }
 
-void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, Lista_enc *H, int id_conta, int codigo) {
+void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, Lista_enc *H, int id_conta, int codigo,
+                         Deque_notificacoes *D) {
     Operacao_tarifa op;
     int pos;
     char tipo_mov[30];
@@ -565,9 +704,14 @@ void Cobrar_tarifa_conta(Tabela_tarifas T, Lista_est *L, Lista_enc *H, int id_co
     printf("\nTARIFA APLICADA COM SUCESSO\n");
     Exibir_operacao_tarifa(op);
     Exibir_conta(L->item[pos]);
+    {
+        char mensagem[120];
+        snprintf(mensagem, sizeof(mensagem), "Tarifa de R$ %.2f aplicada na conta %d.", op.tarifa, id_conta);
+        Registrar_notificacao(D, mensagem);
+    }
 }
 
-void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L, Lista_enc *H) {
+void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L, Lista_enc *H, Deque_notificacoes *D) {
     int op, codigo, id_conta;
     Operacao_tarifa encontrada;
 
@@ -628,7 +772,7 @@ void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L, Lista_enc *H) {
                     printf("\nCODIGO INVALIDO\n");
                 } else {
                     Limpar_buffer();
-                    Cobrar_tarifa_conta(*T, L, H, id_conta, codigo);
+                    Cobrar_tarifa_conta(*T, L, H, id_conta, codigo, D);
                 }
                 Pausar_tela();
                 break;
@@ -643,7 +787,8 @@ void Menu_tabela_tarifas(Tabela_tarifas *T, Lista_est *L, Lista_enc *H) {
     } while (op != 0);
 }
 
-void Sacar_conta(Lista_est *L, Tabela_tarifas T, Lista_enc *H, int id, float valor) {
+void Sacar_conta(Lista_est *L, Tabela_tarifas T, Lista_enc *H, int id, float valor,
+                 Deque_notificacoes *D) {
     int pos;
     Operacao_tarifa op_saque;
     float tarifa = 0.0f;
@@ -684,9 +829,15 @@ void Sacar_conta(Lista_est *L, Tabela_tarifas T, Lista_enc *H, int id, float val
     printf("Tarifa (Cod %d) : R$ %.2f\n", CODIGO_OP_SAQUE, tarifa);
     printf("Total debitado : R$ %.2f\n", total_debito);
     Exibir_conta(L->item[pos]);
+    {
+        char mensagem[120];
+        snprintf(mensagem, sizeof(mensagem), "Saque de R$ %.2f na conta %d; tarifa R$ %.2f.",
+                 valor, id, tarifa);
+        Registrar_notificacao(D, mensagem);
+    }
 }
 
-void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Lista_enc *H) {
+void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Lista_enc *H, Deque_notificacoes *D) {
     int op, id;
     float valor;
 
@@ -714,7 +865,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Lista_enc *H) {
                 printf("Entre com o valor do deposito: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Depositar_conta(L, H, id, valor);
+                Depositar_conta(L, H, id, valor, D);
                 Pausar_tela();
                 break;
             case 2:
@@ -724,7 +875,7 @@ void Menu_deposito_saque(Lista_est *L, Tabela_tarifas T, Lista_enc *H) {
                 printf("Entre com o valor do saque: ");
                 scanf("%f", &valor);
                 Limpar_buffer();
-                Sacar_conta(L, T, H, id, valor);
+                Sacar_conta(L, T, H, id, valor, D);
                 Pausar_tela();
                 break;
             case 3:
@@ -894,13 +1045,15 @@ void Consultar_proximo_boleto(Fila_boletos F) {
     Exibir_boleto(F.inicio->dado, 1);
 }
 
-void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
+void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H,
+                                   Deque_notificacoes *D) {
     Boleto atual;
     int pos;
     int ordem = 0;
     int liquidados = 0;
     int rejeitados = 0;
     float total_liquidado = 0.0f;
+    char mensagem[120];
 
     if (Verifica_fila_vazia(*F)) {
         printf("\nNENHUM TITULO NA FILA PARA COMPENSACAO NOTURNA\n");
@@ -915,10 +1068,16 @@ void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) 
             printf("  [%d] Boleto #%d | Conta %d | R$ %.2f -> REJEITADO (Conta inexistente)\n",
                    ordem, atual.codigo_boleto, atual.id_conta, atual.valor);
             rejeitados++;
+            snprintf(mensagem, sizeof(mensagem), "Boleto %d rejeitado: conta %d inexistente.",
+                     atual.codigo_boleto, atual.id_conta);
+            Registrar_notificacao(D, mensagem);
         } else if (atual.valor > L->item[pos].saldo) {
             printf("  [%d] Boleto #%d | Conta %d | R$ %.2f -> REJEITADO (Saldo insuficiente: R$ %.2f)\n",
                    ordem, atual.codigo_boleto, atual.id_conta, atual.valor, L->item[pos].saldo);
             rejeitados++;
+            snprintf(mensagem, sizeof(mensagem), "Boleto %d rejeitado: saldo insuficiente na conta %d.",
+                     atual.codigo_boleto, atual.id_conta);
+            Registrar_notificacao(D, mensagem);
         } else {
             L->item[pos].saldo -= atual.valor;
             Registrar_movimentacao(H, atual.id_conta, "Compensacao Boleto", atual.valor, L->item[pos].saldo);
@@ -927,6 +1086,9 @@ void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) 
             printf("  [%d] Boleto #%d | Conta %d (%s) | R$ %.2f -> LIQUIDADO (Novo saldo: R$ %.2f)\n",
                    ordem, atual.codigo_boleto, atual.id_conta, L->item[pos].nome,
                    atual.valor, L->item[pos].saldo);
+            snprintf(mensagem, sizeof(mensagem), "Boleto %d pago na conta %d: R$ %.2f.",
+                     atual.codigo_boleto, atual.id_conta, atual.valor);
+            Registrar_notificacao(D, mensagem);
         }
     }
     printf("------------------------------------------------------------\n");
@@ -936,7 +1098,8 @@ void Processar_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) 
     printf("============================================================\n");
 }
 
-void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
+void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H,
+                              Deque_notificacoes *D) {
     int op;
     Boleto B;
 
@@ -976,7 +1139,7 @@ void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
                 Pausar_tela();
                 break;
             case 4:
-                Processar_compensacao_noturna(F, L, H);
+                Processar_compensacao_noturna(F, L, H, D);
                 Pausar_tela();
                 break;
             case 0:
@@ -990,12 +1153,100 @@ void Menu_compensacao_noturna(Fila_boletos *F, Lista_est *L, Lista_enc *H) {
     } while (op != 0);
 }
 
-void Menu_notificacoes() {
-    printf("\n+==========================================================+\n");
-    printf("|              7. NOTIFICACOES DO APP [DEQUE]              |\n");
-    printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
-    Pausar_tela();
+void Exibir_notificacoes(Deque_notificacoes D) {
+    No_notificacao *atual;
+    int ordem = 1;
+    if (Verifica_deque_vazia(D)) {
+        printf("\nNAO HA NOTIFICACOES\n");
+        return;
+    }
+    printf("\n===== NOTIFICACOES (%d) - MAIS RECENTES PRIMEIRO =====\n", D.tam);
+    atual = D.inicio;
+    while (atual != NULL) {
+        printf("  [%d] %s\n", ordem, atual->dado.mensagem);
+        atual = atual->prox;
+        ordem++;
+    }
+    printf("======================================================\n");
+}
+
+void Consultar_notificacao_recente(Deque_notificacoes D) {
+    if (Verifica_deque_vazia(D)) {
+        printf("\nNAO HA NOTIFICACOES\n");
+        return;
+    }
+    printf("\nNOTIFICACAO MAIS RECENTE: %s\n", D.inicio->dado.mensagem);
+}
+
+void Dispensar_notificacao(Deque_notificacoes *D, int mais_recente) {
+    Notificacao N;
+    int removida;
+    if (mais_recente) {
+        removida = Remover_inicio_deque(D, &N);
+    } else {
+        removida = Remover_fim_deque(D, &N);
+    }
+    if (removida) {
+        printf("\nNOTIFICACAO DISPENSADA: %s\n", N.mensagem);
+    } else {
+        printf("\nNAO HA NOTIFICACOES PARA DISPENSAR\n");
+    }
+}
+
+void Menu_notificacoes(Deque_notificacoes *D) {
+    int op;
+    do {
+        printf("+==========================================================+\n");
+        printf("|              7. NOTIFICACOES DO APP [DEQUE]              |\n");
+        printf("+==========================================================+\n");
+        printf("|  [1] Listar notificacoes (mais recentes primeiro)        |\n");
+        printf("|  [2] Consultar notificacao mais recente                  |\n");
+        printf("|  [3] Dispensar notificacao mais recente                  |\n");
+        printf("|  [4] Dispensar notificacao mais antiga                   |\n");
+        printf("|  [5] Limpar todas as notificacoes                        |\n");
+        printf("+----------------------------------------------------------+\n");
+        printf("|  [0] Voltar ao menu principal                            |\n");
+        printf("+==========================================================+\n");
+        printf("Opcao: ");
+        if (scanf("%d", &op) != 1) {
+            op = -1;
+        }
+        Limpar_buffer();
+        switch (op) {
+            case 1:
+                Exibir_notificacoes(*D);
+                Pausar_tela();
+                break;
+            case 2:
+                Consultar_notificacao_recente(*D);
+                Pausar_tela();
+                break;
+            case 3:
+                Dispensar_notificacao(D, 1);
+                Pausar_tela();
+                break;
+            case 4:
+                Dispensar_notificacao(D, 0);
+                Pausar_tela();
+                break;
+            case 5:
+                if (D->tam == 0) {
+                    printf("\nNAO HA NOTIFICACOES PARA LIMPAR\n");
+                } else {
+                    printf("\n%d NOTIFICACAO(ES) REMOVIDA(S)\n", D->tam);
+                    Limpar_deque_notificacoes(D);
+                }
+                Pausar_tela();
+                break;
+            case 0:
+                Espacar_tela();
+                break;
+            default:
+                printf("\nENTRE COM A OPCAO CORRETA\n");
+                Pausar_tela();
+                break;
+        }
+    } while (op != 0);
 }
 
 void Menu_relatorio_gastos() {
@@ -1031,6 +1282,7 @@ int main() {
     Lista_enc H;
     Tabela_tarifas T;
     Fila_boletos F;
+    Deque_notificacoes D;
     int op;
 
     Criar_Lista_vazia(&L);
@@ -1038,6 +1290,7 @@ int main() {
     Carregar_historico(&H);
     Inicializar_tabela_tarifas(&T);
     Criar_fila_vazia(&F);
+    Criar_deque_vazia(&D);
 
     do {
         Menu_principal();
@@ -1048,10 +1301,10 @@ int main() {
 
         switch (op) {
             case 1:
-                Menu_cadastro_contas(&L);
+                Menu_cadastro_contas(&L, &D);
                 break;
             case 2:
-                Menu_deposito_saque(&L, T, &H);
+                Menu_deposito_saque(&L, T, &H, &D);
                 break;
             case 3:
                 Menu_transferencia_pix();
@@ -1063,16 +1316,16 @@ int main() {
                 Menu_desfazer_operacao();
                 break;
             case 6:
-                Menu_compensacao_noturna(&F, &L, &H);
+                Menu_compensacao_noturna(&F, &L, &H, &D);
                 break;
             case 7:
-                Menu_notificacoes();
+                Menu_notificacoes(&D);
                 break;
             case 8:
                 Menu_relatorio_gastos();
                 break;
             case 9:
-                Menu_tabela_tarifas(&T, &L, &H);
+                Menu_tabela_tarifas(&T, &L, &H, &D);
                 break;
             case 0:
                 printf("\nOBRIGADO POR UTILIZAR O BANCO MASTER\n");
@@ -1087,5 +1340,6 @@ int main() {
     Salvar_historico(H);
     Liberar_historico(&H);
     Liberar_fila_boletos(&F);
+    Liberar_deque_notificacoes(&D);
     return 0;
 }
