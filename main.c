@@ -482,7 +482,7 @@ void Menu_Operacoes(Lista_est *L, Lista_enc *H, Pilha_din_enc *P) {
     }
 }
 
-// Funcionalidade 4: Desfazer Ultima Operacao [PILHA + VETOR + LISTA]
+// Funcionalidade 4: Desfazer Ultima Operacao [PILHA]
 void Desfazer_Operacao(Pilha_din_enc *P, Lista_est *L, Lista_enc *H) {
     Operacao X;
     int p1, p2;
@@ -527,7 +527,7 @@ void Desfazer_Operacao(Pilha_din_enc *P, Lista_est *L, Lista_enc *H) {
     }
 }
 
-// Funcionalidade 5: Fila de Boletos [FILA + VETOR + LISTA]
+// Funcionalidade 5: Fila de Boletos
 void Menu_Boletos(Fila_din_enc *F, Lista_est *L, Lista_enc *H) {
     int op, pos;
     Boleto B;
@@ -594,7 +594,6 @@ void Menu_Principal() {
     printf("Opcao: ");
 }
 
-// Funcao principal
 int main() {
     Lista_est L;
     Lista_enc H;
