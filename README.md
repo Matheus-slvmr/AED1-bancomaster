@@ -130,7 +130,10 @@ main()
               |     |                                 |-- Exibir_conta(L->item[pos])
               |     |-- case 3 -> le id -> Consultar_conta_lista(*L, id)
               |     |-- case 0 -> Espacar_tela() -> volta para main()
-              |-- case 3..5 e 8 -> Funcoes ainda nao implementadas
+              |-- case 3 -> Transferencia / Pix ainda nao implementada
+              |-- case 4 -> Menu_extrato_historico(&H)
+              |-- case 5 -> Menu_desfazer_operacao(&P, &L, &H)
+              |-- case 8 -> Menu_relatorio_gastos(H)
               |-- case 6 -> Menu_compensacao_noturna(&F, &L, &D)
               |-- case 7 -> Menu_notificacoes(&D)
               |-- case 9 -> Menu_tabela_tarifas(&T, &L, &D)
@@ -153,6 +156,18 @@ As funcoes principais sao `Registrar_movimentacao`, `Exibir_extrato`, `Salvar_hi
 
 O historico e salvo no arquivo binario `historico.data` quando o programa termina e e carregado quando o programa inicia.
 
+As novas movimentacoes guardam mes e ano do computador. Estornos da opcao 5 tambem entram no extrato. Se o desfazer falhar, a operacao permanece na pilha.
+
+Arquivos antigos continuam sendo carregados: seus registros aparecem com mes/ano nao informado e nao entram nos totais mensais. Ao salvar, o arquivo passa para o novo formato, identificado por uma versao.
+
+## Funcionalidade 8 - Gastos por mes
+
+O relatorio pede ID da conta e ano e percorre o historico usando uma matriz `gastos[MESES][2]`: uma coluna para gastos e outra para estornos. Mostra os 12 meses e o total liquido do ano, sem categorias.
+
+Entram nos gastos saques, tarifas de saque, tarifas cobradas na opcao 9 e boletos efetivamente pagos. Depositos e seus estornos nao entram. O estorno de saque devolve o valor sacado e a tarifa, abatendo o total no mes em que o estorno ocorreu. Por isso, um mes pode ter total liquido negativo se devolver gastos de um mes anterior.
+
+As contas e os saldos continuam em memoria, como antes; somente o historico e persistido. Reutilizar o ID de uma conta inclui o historico anterior desse mesmo ID.
+
 ## Mapa das funcionalidades do projeto
 
 1. **Cadastro de Contas** (`Lista_est` — Vetor de structs) — **Implementado**
@@ -162,7 +177,7 @@ O historico e salvo no arquivo binario `historico.data` quando o programa termin
 5. **Desfazer Ultima Operacao / Undo** (`Pilha`) — **Implementado**
 6. **Compensacao Noturna de Boletos** (`Fila_boletos`) — **Implementado**
 7. **Notificacoes do App** (`Deque_notificacoes`) — **Implementado**
-8. **Relatorio de Gastos por Mes/Categoria** (Matriz) — *Esqueleto pronto*
+8. **Relatorio de Gastos por Mes** (Matriz) — **Implementado**
 9. **Tabela de Tarifas e Codigos** (`Tabela_tarifas`) — **Implementado**
 
 As notificacoes sao registradas apos operacoes concluidas de cadastro ou remocao de conta, deposito, saque, cobranca de tarifa e processamento de boletos. A deque mostra as mais recentes primeiro e permite dispensar uma notificacao pelo inicio ou pelo fim.

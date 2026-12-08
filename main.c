@@ -1,12 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #define MAX 100
 #define MESES 12
-#define CATEGORIAS 5
 #define MAX_OPERACOES 10
 #define CODIGO_OP_SAQUE 1
 #define ARQUIVO_HISTORICO "historico.data"
+#define VERSAO_HISTORICO -2
 #define OP_DEPOSITO 1
 #define OP_SAQUE 2
 #define OP_TRANSFERENCIA 3
@@ -28,6 +29,15 @@ typedef struct {
     char tipo[30];
     float valor;
     float saldoApos;
+} Movimentacao_antiga;
+
+typedef struct {
+    int idConta;
+    char tipo[30];
+    float valor;
+    float saldoApos;
+    int mes;
+    int ano;
 } Movimentacao;
 
 typedef struct No_mov {
@@ -526,6 +536,8 @@ void Insere_movimentacao(Lista_enc *H, Movimentacao X) {
 
 void Registrar_movimentacao(Lista_enc *H, int idConta, const char *tipo, float valor, float saldoApos) {
     Movimentacao X;
+    time_t agora;
+    struct tm *data;
 
     if (H == NULL) {
         return;
@@ -534,11 +546,20 @@ void Registrar_movimentacao(Lista_enc *H, int idConta, const char *tipo, float v
     snprintf(X.tipo, sizeof(X.tipo), "%s", tipo);
     X.valor = valor;
     X.saldoApos = saldoApos;
+    agora = time(NULL);
+    data = localtime(&agora);
+    X.mes = data != NULL ? data->tm_mon + 1 : 0;
+    X.ano = data != NULL ? data->tm_year + 1900 : 0;
     Insere_movimentacao(H, X);
 }
 
 void Exibir_movimentacao(Movimentacao X) {
     printf("----------------------------------------------\n");
+    if (X.mes >= 1 && X.mes <= MESES && X.ano > 0) {
+        printf("Mes/Ano             : %02d/%d\n", X.mes, X.ano);
+    } else {
+        printf("Mes/Ano             : Nao informado (historico antigo)\n");
+    }
     printf("Tipo                : %s\n", X.tipo);
     printf("Valor               : R$ %.2f\n", X.valor);
     printf("Saldo apos operacao : R$ %.2f\n", X.saldoApos);
@@ -569,11 +590,13 @@ void Exibir_extrato(Lista_enc H, int idConta) {
 void Salvar_historico(Lista_enc H) {
     FILE *arq;
     No_mov *p;
+    int versao = VERSAO_HISTORICO;
 
     arq = fopen(ARQUIVO_HISTORICO, "wb");
     if (arq == NULL) {
         printf("\nERRO AO SALVAR O HISTORICO\n");
     } else {
+        fwrite(&versao, sizeof(int), 1, arq);
         fwrite(&H.tam, sizeof(int), 1, arq);
         p = H.prim;
         while (p != NULL) {
@@ -587,19 +610,41 @@ void Salvar_historico(Lista_enc H) {
 void Carregar_historico(Lista_enc *H) {
     FILE *arq;
     Movimentacao X;
-    int i, quantidade;
+    Movimentacao_antiga antiga;
+    int i, quantidade, formato;
 
     arq = fopen(ARQUIVO_HISTORICO, "rb");
     if (arq == NULL) {
         return;
     }
 
-    if (fread(&quantidade, sizeof(int), 1, arq) == 1) {
-        for (i = 0; i < quantidade; i++) {
-            if (fread(&X, sizeof(Movimentacao), 1, arq) == 1) {
-                Insere_movimentacao(H, X);
+    if (fread(&formato, sizeof(int), 1, arq) != 1) {
+        fclose(arq);
+        return;
+    }
+    quantidade = formato;
+    if (formato == VERSAO_HISTORICO && fread(&quantidade, sizeof(int), 1, arq) != 1) {
+        fclose(arq);
+        return;
+    }
+    for (i = 0; i < quantidade; i++) {
+        if (formato == VERSAO_HISTORICO) {
+            if (fread(&X, sizeof(Movimentacao), 1, arq) != 1) {
+                break;
             }
+        } else {
+            if (fread(&antiga, sizeof(Movimentacao_antiga), 1, arq) != 1) {
+                break;
+            }
+            X.idConta = antiga.idConta;
+            memcpy(X.tipo, antiga.tipo, sizeof(X.tipo));
+            X.valor = antiga.valor;
+            X.saldoApos = antiga.saldoApos;
+            X.mes = 0;
+            X.ano = 0;
         }
+        X.tipo[sizeof(X.tipo) - 1] = '\0';
+        Insere_movimentacao(H, X);
     }
     fclose(arq);
 }
@@ -1005,14 +1050,15 @@ void Exibir_operacao_pilha(Operacao X) {
     printf("----------------------------------------------------------\n");
 }
 
-void Desfazer_ultima_operacao(Pilha *P, Lista_est *L) {
+void Desfazer_ultima_operacao(Pilha *P, Lista_est *L, Lista_enc *H) {
     Operacao op;
     int pos_orig, pos_dest;
 
-    if (!Desempilhar_operacao(P, &op)) {
+    if (Verifica_pilha_vazia(*P)) {
         printf("\nNENHUMA OPERACAO PARA DESFAZER - PILHA VAZIA\n");
         return;
     }
+    op = P->topo->item;
 
     if (op.tipo == OP_DEPOSITO) {
         pos_orig = Buscar_posicao_conta(*L, op.id_origem);
@@ -1026,6 +1072,7 @@ void Desfazer_ultima_operacao(Pilha *P, Lista_est *L) {
             return;
         }
         L->item[pos_orig].saldo = L->item[pos_orig].saldo - op.valor;
+        Registrar_movimentacao(H, op.id_origem, "Estorno de Deposito", op.valor, L->item[pos_orig].saldo);
         printf("\nDEPOSITO DESFEITO COM SUCESSO\n");
         Exibir_operacao_pilha(op);
         Exibir_conta(L->item[pos_orig]);
@@ -1036,6 +1083,7 @@ void Desfazer_ultima_operacao(Pilha *P, Lista_est *L) {
             return;
         }
         L->item[pos_orig].saldo = L->item[pos_orig].saldo + op.valor;
+        Registrar_movimentacao(H, op.id_origem, "Estorno de Saque", op.valor, L->item[pos_orig].saldo);
         printf("\nSAQUE DESFEITO COM SUCESSO (VALOR ESTORNADO)\n");
         Exibir_operacao_pilha(op);
         Exibir_conta(L->item[pos_orig]);
@@ -1053,14 +1101,17 @@ void Desfazer_ultima_operacao(Pilha *P, Lista_est *L) {
         }
         L->item[pos_dest].saldo = L->item[pos_dest].saldo - op.valor;
         L->item[pos_orig].saldo = L->item[pos_orig].saldo + op.valor;
+        Registrar_movimentacao(H, op.id_destino, "Estorno Transferencia Saida", op.valor, L->item[pos_dest].saldo);
+        Registrar_movimentacao(H, op.id_origem, "Estorno Transferencia Entrada", op.valor, L->item[pos_orig].saldo);
         printf("\nTRANSFERENCIA DESFEITA COM SUCESSO\n");
         Exibir_operacao_pilha(op);
         Exibir_conta(L->item[pos_orig]);
         Exibir_conta(L->item[pos_dest]);
     }
+    Desempilhar_operacao(P, &op);
 }
 
-void Menu_desfazer_operacao(Pilha *P, Lista_est *L) {
+void Menu_desfazer_operacao(Pilha *P, Lista_est *L, Lista_enc *H) {
     int op;
 
     do {
@@ -1080,7 +1131,7 @@ void Menu_desfazer_operacao(Pilha *P, Lista_est *L) {
 
         switch (op) {
             case 1:
-                Desfazer_ultima_operacao(P, L);
+                Desfazer_ultima_operacao(P, L, H);
                 Pausar_tela();
                 break;
             case 2:
@@ -1426,11 +1477,66 @@ void Menu_notificacoes(Deque_notificacoes *D) {
     } while (op != 0);
 }
 
-void Menu_relatorio_gastos() {
+void Menu_relatorio_gastos(Lista_enc H) {
+    float gastos[MESES][2] = {{0}};
+    float total = 0.0f;
+    No_mov *p;
+    int id, ano, i, sem_data = 0;
+
     printf("\n+==========================================================+\n");
     printf("|            8. RELATORIO DE GASTOS [MATRIZ]               |\n");
     printf("+==========================================================+\n");
-    printf("\nFuncionalidade ainda nao implementada.\n");
+    printf("\nEntre com o ID da conta: ");
+    if (scanf("%d", &id) != 1) {
+        Limpar_buffer();
+        printf("\nID INVALIDO\n");
+        Pausar_tela();
+        return;
+    }
+    Limpar_buffer();
+    printf("Entre com o ano: ");
+    if (scanf("%d", &ano) != 1 || ano <= 0) {
+        Limpar_buffer();
+        printf("\nANO INVALIDO\n");
+        Pausar_tela();
+        return;
+    }
+    Limpar_buffer();
+
+    for (p = H.prim; p != NULL; p = p->prox) {
+        if (p->item.idConta != id) {
+            continue;
+        }
+        if (p->item.mes < 1 || p->item.mes > MESES || p->item.ano <= 0) {
+            sem_data++;
+            continue;
+        }
+        if (p->item.ano != ano) {
+            continue;
+        }
+        i = p->item.mes - 1;
+        if (strcmp(p->item.tipo, "Saque") == 0 ||
+            strcmp(p->item.tipo, "Tarifa de Saque") == 0 ||
+            strncmp(p->item.tipo, "Tarifa: ", 8) == 0 ||
+            strcmp(p->item.tipo, "Compensacao Boleto") == 0) {
+            gastos[i][0] += p->item.valor;
+        } else if (strcmp(p->item.tipo, "Estorno de Saque") == 0) {
+            gastos[i][1] += p->item.valor;
+        }
+    }
+
+    printf("\nGASTOS POR MES - CONTA %d - ANO %d\n", id, ano);
+    printf("Mes       Gastos (R$)    Estornos (R$)    Liquido (R$)\n");
+    for (i = 0; i < MESES; i++) {
+        printf("%02d        %10.2f       %10.2f      %10.2f\n",
+               i + 1, gastos[i][0], gastos[i][1], gastos[i][0] - gastos[i][1]);
+        total += gastos[i][0] - gastos[i][1];
+    }
+    printf("Total liquido do ano: R$ %.2f\n", total);
+    printf("Saques, tarifas e boletos pagos; estornos no mes em que ocorreram.\n");
+    if (sem_data > 0) {
+        printf("AVISO: %d movimentacao(oes) sem data fora do relatorio.\n", sem_data);
+    }
     Pausar_tela();
 }
 
@@ -1446,7 +1552,7 @@ void Menu_principal() {
     printf("|  [5] Desfazer Ultima Operacao (Undo)     (Pilha)         |\n");
     printf("|  [6] Compensacao Noturna de Boletos      (Fila)          |\n");
     printf("|  [7] Notificacoes do App                 (Deque)         |\n");
-    printf("|  [8] Relatorio de Gastos (Mes/Categoria) (Matriz)        |\n");
+    printf("|  [8] Relatorio de Gastos por Mes         (Matriz)        |\n");
     printf("|  [9] Tabela de Tarifas e Codigos         (Vetor O(1))    |\n");
     printf("+----------------------------------------------------------+\n");
     printf("|  [0] Sair                                                |\n");
@@ -1492,7 +1598,7 @@ int main() {
                 Menu_extrato_historico(&H);
                 break;
             case 5:
-                Menu_desfazer_operacao(&P, &L);
+                Menu_desfazer_operacao(&P, &L, &H);
                 break;
             case 6:
                 Menu_compensacao_noturna(&F, &L, &H, &D);
@@ -1501,7 +1607,7 @@ int main() {
                 Menu_notificacoes(&D);
                 break;
             case 8:
-                Menu_relatorio_gastos();
+                Menu_relatorio_gastos(H);
                 break;
             case 9:
                 Menu_tabela_tarifas(&T, &L, &H, &D);
